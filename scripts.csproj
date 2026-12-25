@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>6</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <Bin64 Condition="'$(Bin64)' == ''">$(HOME)/.local/share/Steam/steamapps/common/SpaceEngineers/Bin64</Bin64>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Bin64)/Sandbox.Common.dll;$(Bin64)/Sandbox.Game.dll;$(Bin64)/SpaceEngineers.Game.dll;$(Bin64)/SpaceEngineers.ObjectBuilders.dll;$(Bin64)/VRage.dll;$(Bin64)/VRage.Game.dll;$(Bin64)/VRage.Library.dll;$(Bin64)/VRage.Math.dll" Private="false" />
+  </ItemGroup>
+  <!-- After a clean build, copy scripts into the game (Edit > Browse Scripts). See deploy.py. -->
+  <Target Name="DeployToGame" AfterTargets="Build">
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/deploy.py&quot;" />
+  </Target>
+</Project>
