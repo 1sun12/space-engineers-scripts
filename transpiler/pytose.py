@@ -23,6 +23,9 @@ class Show(ast.NodeVisitor):
     def visit_Call(self, node):
         print('line: ', node.lineno)
         self.generic_visit(node)
+    def visit_Constant(self, node):
+        print('line: ', node.lineno)
+        self.generic_visit(node)
 
 file_name = sys.argv[1]
 cwd = Path.cwd() / file_name
