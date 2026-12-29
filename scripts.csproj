@@ -9,6 +9,10 @@
   <ItemGroup>
     <Reference Include="$(Bin64)/Sandbox.Common.dll;$(Bin64)/Sandbox.Game.dll;$(Bin64)/SpaceEngineers.Game.dll;$(Bin64)/SpaceEngineers.ObjectBuilders.dll;$(Bin64)/VRage.dll;$(Bin64)/VRage.Game.dll;$(Bin64)/VRage.Library.dll;$(Bin64)/VRage.Math.dll" Private="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Test outputs of pytose.py: an error there must not stop a deploy. -->
+    <Compile Remove="transpiler/tests/output/**" />
+  </ItemGroup>
   <!-- After a clean build, copy scripts into the game (Edit > Browse Scripts). See deploy.py. -->
   <Target Name="DeployToGame" AfterTargets="Build">
     <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/deploy.py&quot;" />
