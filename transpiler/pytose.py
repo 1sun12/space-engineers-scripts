@@ -56,6 +56,10 @@ SPECIAL CASES
 
 SUPPORTED: functions, classes (inheritance, @property, @staticmethod), Enum, if/for/while/match/try/with, comprehensions,
 lambdas, f-strings, slices, tuples, generators (yield, next), import math / random / typing / enum.
+SHARED CODE: `from lib.pathfinder import Pathfinder` pastes in lib/pathfinder.py from the folder of your script. All of that
+file comes along, whatever you name in the import, and its names must not clash with yours.
+OUTPUT: one dense block without formatting, to stay under the game's 100,000 characters. Only plain values at the very top of your script
+(speed = 50  # m/s) stay readable, with their comment, so they can be changed in game.
 NOT SUPPORTED: other imports, a def inside a def, *args, for/while ... else, walrus. You get an error, not bad C#.
 Different from Python: str() of an Enum member is "IDLE", not "State.IDLE"; int is 32 bits; the text of long decimals follows C#.
 
@@ -525,7 +529,8 @@ def guess_block(text):
 
 
 class Transpiler:
-    def __init__(self, tree, namespace):
+    def __init__(self, tree, namespace, squeezed=False):
+        self.squeezed = squeezed
         self.api = load_api()
         self.namespace = namespace
         self.functions, self.classes, self.enums = {}, {}, {}
@@ -568,6 +573,13 @@ class Transpiler:
             if len(self.main.args) > 2:
                 raise TranspileError("main takes at most (argument, update)", self.main.node.lineno)
             self.main.fixed.update(zip((a.arg for a in self.main.args), ("string", "UpdateType")))
+        for s in top:  # settings: the plain values at the top of the file, before anything else happens
+            if s.lineno >= FILE_LINES or isinstance(s, ast.Expr) and (isinstance(s.value, ast.Constant) or getattr(getattr(s.value, "func", None), "id", "") == "run_every"):
+                continue
+            value = s.value.operand if isinstance(s, ast.Assign) and isinstance(s.value, ast.UnaryOp) else getattr(s, "value", None)
+            if not (isinstance(s, (ast.Assign, ast.AnnAssign)) and isinstance(value, ast.Constant) and value.value is not None):
+                break
+            s.setting = True
         self.top = Function("Program" if self.main else "Main", None, body=top)
         # A top level variable becomes a field when a function or class uses it. The others stay local.
         used = set()
@@ -868,7 +880,7 @@ class Transpiler:
             return f"({want}){atom(code)}"
         if (have, want) == ("char", "string"):
             return atom(code) + ".ToString()"
-        if generic(want)[0] == "List" and generic(have)[0] != "List":
+        if generic(want)[0] == "List" and generic(have)[0] not in ("List", "null"):
             return atom(code) + ".ToList()"
         return code
 
@@ -2212,7 +2224,10 @@ class Transpiler:
                 if not rule:
                     self.fail("a def or class only works at the top level of the file" if isinstance(s, (ast.FunctionDef, ast.ClassDef))
                               else f"{type(s).__name__} is not supported", s)
-                lines += rule(s)
+                new = rule(s)
+                if hasattr(s, "setting") and len(new) == 1:
+                    new = [SETTING + new[0] + (f"  // {s.comment}" if getattr(s, "comment", "") else "")]
+                lines += new
             except TranspileError as e:
                 if self.final:
                     self.errors.append((e.line or s.lineno, str(e)))
@@ -2823,11 +2838,21 @@ class Transpiler:
         top = self.body(self.top)
         classes = [["", *self.write_class(c)] for c in self.classes.values()]
         enums = [["", f"enum {n} {{ {', '.join(f'{self.ident(m)} = {v}' for m, v in ms)} }}"] for n, ms in self.enums.items()]
+        settings = {}
+        for line in [x for x in top if SETTING in x and self.main]:
+            name = line.partition(SETTING)[2].partition(" = ")[0]
+            if name.lstrip("@") in self.fields and name not in settings:
+                settings[name] = line.partition(SETTING)[2]
+                top.remove(line)
         fields = ["static Program _program;"] if self.uses_program else []
         for n in self.fields:
             t = self.fixed_fields.get(n) or self.fields[n]
             if self.complete(t):
-                fields.append(f"{self.cs(t)} {self.ident(n)};")
+                name = self.ident(n)
+                if name in settings:
+                    settings[name] = f"{SETTING}{self.cs(t)} {settings[name]}"
+                else:
+                    fields.append(f"{self.cs(t)} {name};")
             else:
                 self.errors.append((1, f"cannot work out the type of '{n}', add a type hint where it is first assigned"))
         start = ["    _program = this;"] if self.uses_program else []
@@ -2836,7 +2861,7 @@ class Transpiler:
         else:
             program = ["", *self.braces("public Program()", start)] if start else []
             program += ["", *self.braces("public void Main(string argument, UpdateType updateSource)", top)]
-        parts = fields + program + [x for part in methods + enums + classes for x in part]
+        parts = [*settings.values(), *fields] + program + [x for part in methods + enums + classes for x in part]
         for h in sorted(self.helpers):
             parts += ["", *HELPERS[h].splitlines()]
         if self.errors:  # a type is often unknown only because of a real mistake elsewhere, so show those first
@@ -2844,9 +2869,12 @@ class Transpiler:
             raise TranspileErrors(sorted(set(real or self.errors)))
         if parts and not parts[0]:
             parts = parts[1:]
-        body = "\n".join("        " + x if x else "" for x in parts)
-        if len(body) > 100000:
-            raise TranspileError("the script is over the game's limit of 100,000 characters")
+        if self.squeezed:
+            body = squeeze(parts)
+            if len(body) > 100000:
+                raise TranspileError("the script is over the game's limit of 100,000 characters")
+        else:
+            body = "\n".join("        " + x if x else "" for x in parts).replace(SETTING, "")
         return f"// Made by pytose.py. Change the Python file, not this one.\n{USINGS}\n\nnamespace {self.namespace}\n{{\n" \
                f"    class Program : MyGridProgram\n    {{\n{body}\n    }}\n}}\n"
 
@@ -2873,9 +2901,76 @@ class TranspileErrors(TranspileError):
         self.errors = errors
 
 
-def transpile(source, namespace="Script"):
-    """Python source -> a complete .cs file, or a TranspileError."""
-    return Transpiler(ast.parse(source), namespace).run()
+def transpile(source, namespace="Script", squeezed=False):
+    """Python source (or the tree from load_script) -> a complete .cs file, or a TranspileError. squeezed: as few characters as possible."""
+    return Transpiler(parse(source) if isinstance(source, str) else source, namespace, squeezed).run()
+
+
+SETTING = "\1"  # marks a line of C# that stays readable
+FILE_LINES = 1000000  # line numbers of the nth file start at n times this, so an error can be traced to its file
+TOKEN = re.compile(r"""(?P<skip>\s+|//[^\n]*|/\*.*?\*/)|(?P<holes>\$"(?:[^"\\{}]|\\.|\{\{|\}\}|\{(?:[^{}"]|"(?:[^"\\]|\\.)*"|\{[^{}]*\})*\})*")
+|(?P<text>@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\]|\\.)+')|(?P<number>\d[\w.]*(?:(?<=e)[-+]\d+)?)|(?P<name>@?[A-Za-z_]\w*)
+|(?P<sign>=>|\?\.|\?\?|&&|\|\||[=!<>+\-*/%|&^]=|\+\+|--|<<|[^\s\w])""", re.X | re.S)
+
+
+def squeeze(lines):
+    """C# without comments and spaces. Settings keep their own line, the rest breaks after about 200 characters."""
+    settings = [x.strip().lstrip(SETTING) for x in lines if SETTING in x]
+    code, at, out, last = "\n".join(x for x in lines if SETTING not in x), 0, [], ""
+    row = 0
+    while at < len(code):
+        m = TOKEN.match(code, at)
+        if not m:
+            raise TranspileError(f"cannot read this C#: {code[at:at + 40]!r}")
+        at, text = m.end(), m.group()
+        if m.lastgroup == "skip":
+            continue
+        if last and (re.match(r"\w@?\w", last[-1] + text[:2]) or TOKEN.match(last + text).group() != last and not last[-1].isalnum() and not text[0].isalnum()):
+            out.append(" ")
+        elif row > 200 and last in (";", "}"):
+            out.append("\n")
+            row = 0
+        out.append(text)
+        row, last = row + len(text), text
+    return "\n".join([*settings, "".join(out)])
+
+
+def parse(text, offset=0):
+    """Python -> tree. Comments behind top level values are kept, they explain the settings."""
+    tree = ast.parse(text)
+    rows = text.splitlines()
+    for s in tree.body:
+        if isinstance(s, (ast.Assign, ast.AnnAssign)) and s.lineno == s.end_lineno:
+            s.comment = rows[s.lineno - 1].encode()[s.end_col_offset:].decode().partition("#")[2].strip()
+    ast.increment_lineno(tree, offset)
+    return tree
+
+
+def load_script(path, files, folder=None):
+    """Parse a script with its `from lib.x import y` files pasted in front. `files` gets every path, in numbering order."""
+    folder = folder or path.parent
+    offset = len(files) * FILE_LINES
+    files.append(path)
+    try:
+        tree = parse(path.read_text(encoding="utf-8"), offset)
+    except SyntaxError as e:
+        raise TranspileError(f"not valid Python: {e.msg}", offset + e.lineno)
+    body, names = [], {}
+    for s in tree.body:
+        shared = folder / (s.module.replace(".", "/") + ".py") if isinstance(s, ast.ImportFrom) and "." in (s.module or "") else None
+        if shared is None:
+            new = [s]
+        elif not shared.exists():
+            raise TranspileError(f"there is no {shared}", s.lineno)
+        else:
+            new = [] if shared in files else load_script(shared, files, folder).body
+            new = [d for d in new if not (isinstance(d, ast.Expr) and isinstance(d.value, ast.Constant))]  # its docstring
+        for d in new:
+            if isinstance(d, (ast.FunctionDef, ast.ClassDef)) and names.setdefault(d.name, d.lineno // FILE_LINES) != d.lineno // FILE_LINES:
+                raise TranspileError(f"'{d.name}' is also defined in {files[names[d.name]]}", d.lineno)
+        body += new
+    tree.body = body
+    return tree
 
 
 def main():
@@ -2886,14 +2981,18 @@ def main():
         sys.exit(__doc__)
     path = Path(args[0])
     name = "".join(w[:1].upper() + w[1:] for w in re.split(r"\W+|_+", Path(out or path).stem))
+    files = []
+
+    def place(line):
+        number, line = divmod(line or 1, FILE_LINES)
+        return f"{files[number]}:{line}"
+
     try:
-        code = transpile(path.read_text(encoding="utf-8"), re.sub(r"^(?=\d)", "_", name))
+        code = transpile(load_script(path, files), re.sub(r"^(?=\d)", "_", name), squeezed=True)
     except TranspileErrors as e:
-        sys.exit("\n".join(f"{path}:{line}: {text}" for line, text in e.errors))
+        sys.exit("\n".join(f"{place(line)}: {text}" for line, text in e.errors))
     except TranspileError as e:
-        sys.exit(f"{path}:{e.line or 1}: {e}")
-    except SyntaxError as e:
-        sys.exit(f"{path}:{e.lineno}: not valid Python: {e.msg}")
+        sys.exit(f"{place(e.line)}: {e}")
     if out:
         Path(out).write_text(code, encoding="utf-8")
         print(f"wrote {out}")

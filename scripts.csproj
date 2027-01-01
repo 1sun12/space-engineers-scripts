@@ -13,8 +13,16 @@
     <!-- Test outputs of pytose.py: an error there must not stop a deploy. -->
     <Compile Remove="transpiler/tests/output/**" />
   </ItemGroup>
+  <!-- Turn the .py scripts into C# before compiling. The files are added here because they don't exist yet when the project loads. -->
+  <Target Name="TranspilePython" BeforeTargets="CoreCompile">
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/deploy.py&quot; --transpile" />
+    <ItemGroup>
+      <Compile Remove="AI-Gen/out/*.cs" />
+      <Compile Include="AI-Gen/out/*.cs" />
+    </ItemGroup>
+  </Target>
   <!-- After a clean build, copy scripts into the game (Edit > Browse Scripts). See deploy.py. -->
   <Target Name="DeployToGame" AfterTargets="Build">
-    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/deploy.py&quot;" />
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/deploy.py&quot; --copy" />
   </Target>
 </Project>

@@ -20,14 +20,12 @@ namespace HydrogenManager
 {
     class Program : MyGridProgram
     {
-        double HIGH;
-        double LOW;
+        double LOW = 0.25;
+        double HIGH = 0.9;
 
         public Program()
         {
             Runtime.UpdateFrequency = UpdateFrequency.Update100;
-            LOW = 0.25;
-            HIGH = 0.9;
         }
 
         double average(List<double> values)

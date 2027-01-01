@@ -15,11 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pytose import KEYWORDS, PROGRAM, load_api  # noqa: E402
-
-TOKEN = re.compile(r"""(?P<skip>\s+|//[^\n]*)|(?P<holes>\$"(?:[^"\\{}]|\\.|\{\{|\}\}|\{(?:[^{}"]|"(?:[^"\\]|\\.)*"|\{[^{}]*\})*\})*")
-|(?P<text>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\]|\\.)+')|(?P<number>\d[\w.]*(?:(?<=e)[-+]\d+)?)|(?P<name>@?[A-Za-z_]\w*)
-|(?P<sign>=>|\?\.|\?\?|&&|\|\||[=!<>+\-*/%|&^]=|\+\+|--|<<|[^\s\w])""", re.X)
+from pytose import KEYWORDS, PROGRAM, TOKEN, load_api  # noqa: E402
 
 NET_TYPES = set("""VRage Math String Convert Enum Enumerable Exception ArgumentException InvalidCastException KeyNotFoundException
 InvalidOperationException FormatException NullReferenceException DivideByZeroException NotSupportedException Random StringComparer StringSplitOptions Func Action List
@@ -75,7 +71,7 @@ class Checker:
         return 0 <= i < len(self.t) and self.t[i][0] == "name"
 
     def run(self):
-        if len(self.code) > 100000:
+        if len(re.sub(r"(?m)^ {8}", "", self.code)) > 100000:  # deploy.py removes that indent
             self.say(0, "over the game's limit of 100,000 characters")
         if self.brackets():
             self.words()

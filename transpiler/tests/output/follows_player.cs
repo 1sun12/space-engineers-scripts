@@ -20,13 +20,13 @@ namespace FollowsPlayer
 {
     class Program : MyGridProgram
     {
+        int offset = 150;  // metres of empty space to keep between the two ships
+        int lock_range = 3000;
+        int lost_after = 5;  // seconds without seeing the ship
         double age;
         List<IMyCameraBlock> cameras;
         bool following;
-        int lock_range;
-        int lost_after;
         IMyCameraBlock nose;
-        int offset;
         Vector3D position;
         IMyRemoteControl remote;
         Vector3D sent_to;
@@ -38,9 +38,6 @@ namespace FollowsPlayer
         public Program()
         {
             Runtime.UpdateFrequency = UpdateFrequency.Update10;
-            offset = 150;
-            lock_range = 3000;
-            lost_after = 5;
             remote = GetBlock<IMyRemoteControl>("Remote Control");
             nose = GetBlock<IMyCameraBlock>("Nose Camera");
             cameras = GetBlocks<IMyCameraBlock>();
