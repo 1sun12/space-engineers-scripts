@@ -40,9 +40,18 @@ class Tool:
         self.about = about
         self.flags = ""
         self.rest: list[str] = []
+        self.notes: list[str] = []  # for the screen, at any time. Only from programs in tools blocks
 
     def run(self, sh: Session, args: list[str]):
         yield True
+
+    def background(self, seconds: float):
+        """For work that goes on after the command is done. Every run, only in tools blocks. Keep it short."""
+        pass
+
+    def failed(self, why: str):
+        """background() crashed."""
+        self.notes.append(f"{self.name}: crashed: {why}")
 
     def options(self, sh: Session, args: list[str], allowed: str):
         """Sorts -la into self.flags and everything else into self.rest. False after an unknown one."""

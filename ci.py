@@ -23,6 +23,7 @@ TESTS = {
     "transpiler": [PY, "transpiler/tests/run_tests.py"],
     "SEOS parts": [PY, "AI-Gen/tests/test_seos_units.py"],
     "SEOS whole": [PY, "AI-Gen/tests/test_seos.py"],
+    "3D printer": [PY, "AI-Gen/tests/test_print.py"],
     "flying scripts": [PY, "AI-Gen/tests/test_scripts.py"],
 }
 RECORD = deploy.ROOT / "obj/deployed.json"  # what was last put in the game

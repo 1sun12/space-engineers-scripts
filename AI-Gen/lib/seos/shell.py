@@ -163,6 +163,9 @@ class Shell:
                         r.address = m.source
                         r.about = parts[1]
                         r.seen = self.clock
+            elif m.tag == "seos.note":
+                if any(r.address == m.source for r in self.remotes.values()):
+                    self.put(text)
             elif self.away != "" and self.away in self.remotes and m.source == self.remotes[self.away].address:
                 if m.tag == "seos.out":
                     self.put(text)

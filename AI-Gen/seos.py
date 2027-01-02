@@ -66,4 +66,5 @@ def main(argument):
             lines.append(shell.prompt() + "_")
         screens.draw(top_line(), lines, shell.scroll)
     print("SEOS is running. Type a command as the argument and press Run.")
+    print("\n".join(shell.lines[-15:]) + "\n")
     print(f"{len(screens.walls) - 1} walls of LCDs, {len(shell.sh.files.programs)} programs")

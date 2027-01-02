@@ -46,6 +46,7 @@ class Block:
         grid.blocks.append(self)
 
     inventory_count = property(lambda s: len(s.inventories))
+    has_inventory = property(lambda s: bool(s.inventories))
 
     def get_inventory(self, i): return s if (s := self.inventories[i]) else None
     def is_same_construct_as(self, other): return self.cube_grid.construct == other.cube_grid.construct
@@ -97,6 +98,8 @@ class Game:
 
 
 class Script:
+    extra = {}  # more names for the script, from other tests
+
     def __init__(self, game, me, name, storage=""):
         self.game, self.me, self.number, self.mail, self.radio, self.used, self.most = game, me, 100 + len(game.scripts), [], {}, 0, 0
 
@@ -124,7 +127,7 @@ class Script:
                 if s is not self and tag in s.radio:
                     s.radio[tag].append(NS(tag=tag, data=data, source=self.number))
         reach = lambda to, distance: any(s.number == to and s.me.is_same_construct_as(me) for s in game.scripts)
-        self.g = {"__name__": name, "Me": me, "Storage": storage, "run_every": lambda n: None, "print": lambda *a: None, "Runtime": runtime,
+        self.g = {"__name__": name, "Me": me, "Storage": storage, "run_every": lambda n: None, "print": lambda *a: self.menu.append(" ".join(a)), "Runtime": runtime,
                   "count_": self.count, "counted_": count, "long": int, "Vector3I": V, "StringBuilder": lambda t: t,
                   "GridTerminalSystem": NS(get_blocks_of_type=type("T", (), {"__getitem__": lambda s, k: typed(k)})(), get_block_groups=lambda found: None),
                   "get_group": lambda name, kind: [b for b in game.groups.get(name, [])] if hasattr(game, "groups") else [],
@@ -135,6 +138,7 @@ class Script:
                   "IMyTextSurfaceProvider": Computer, "IMyProductionBlock": Production, "IMyGasTank": Tank, "IMyShipController": Cockpit}
         for n in ("Thruster", "Piston", "Rotor", "IMyMechanicalConnectionBlock", "Connector", "Door", "LandingGear", "Battery", "Tank", "IMyFunctionalBlock"):
             self.g[n] = Never
+        self.g.update(self.extra)
         exec(compiled(name), self.g)
         game.scripts.append(self)
 
@@ -142,6 +146,7 @@ class Script:
 
     def run(self, argument=""):
         self.used = 0
+        self.menu = []  # the text in the terminal menu
         self.g["main"](*([argument] if self.g["main"].__code__.co_argcount else []))
         self.most = max(self.most, self.used)
         assert self.used < 50000, "the game stops a script here"
@@ -176,6 +181,11 @@ class Seos(unittest.TestCase):
         self.seos.run(line), self.game.tick(ticks)
         self.assertTrue(shell.job is None or shell.looking, line)
         return shell.lines[1:]
+
+    def test_answer_in_the_terminal_menu(self):
+        self.boot()
+        self.do("pwd")
+        self.assertIn("pwd\n/\n", "\n".join(self.seos.menu))
 
     def test_ls(self):
         self.boot()
@@ -295,7 +305,7 @@ class Seos(unittest.TestCase):
         host = Computer(self.base, "Tools 1")
         tools = Script(self.game, host, "seos_tools_1")
         self.game.tick(40)
-        self.assertEqual(sorted(" ".join(self.do("ls /bin")).split()), "cd clear df du find gridscan help ls pwd".split())
+        self.assertEqual(sorted(" ".join(self.do("ls /bin")).split()), "cd clear df du find gridscan help ls print pwd".split())
         self.assertIn("gridscan", " ".join(self.do("ls /bin")))
         self.assertEqual(self.do("gridscan", 20), ["Page 1 of 1 is in the Custom Data of 'Tools 1'"])
         self.assertIn('"Assembler"', host.custom_data)

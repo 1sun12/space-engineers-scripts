@@ -27,7 +27,8 @@ Check Code has the final say, because the game blocks some C# that `dotnet build
 - [SEOS](AI-Gen/docs/SEOS.md): a Linux-like terminal for a grid, on any number of LCDs.
 
 Parts to reuse are in `AI-Gen/lib/`, each explained at its top: `from lib.pathfinder import Pathfinder` pastes that file in.
-`python3 AI-Gen/tests/test_scripts.py` flies the first two in a simulated world, `test_seos_units.py` and `test_seos.py` next to it test SEOS.
+`python3 AI-Gen/tests/test_scripts.py` flies the first two in a simulated world, `test_seos_units.py` and `test_seos.py` next to it test SEOS, `test_print.py` its 3D printer.
+`AI-Gen/tools/blueprint.py` lists the parts of a saved blueprint and the ore they take.
 
 ## API reference
 
